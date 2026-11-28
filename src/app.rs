@@ -332,6 +332,11 @@ pub struct Nrsc5App {
     /// is drained from `sdr_probe_rx`. Prevents stacking multiple
     /// probes if one runs longer than the throttle interval.
     sdr_probe_in_flight: bool,
+    /// Set at launch when `config.auto_start_on_launch` is on; consumed
+    /// by the first SDR presence probe result, which issues a single
+    /// `UiCommand::Start` if a device is present. Waiting for the probe
+    /// keeps the Start from racing the probe's Soapy enumeration.
+    auto_start_pending: bool,
     /// Background SDR device-refresh work. The Settings modal opens
     /// immediately and the refresh result is applied on the next UI
     /// frame once the worker finishes.
@@ -374,6 +379,7 @@ impl Nrsc5App {
         // every time the piped path starts. Done once at app startup
         // (and again when the backend is recreated on a config switch).
         let spectrum_tap = crate::dsp::SpectrumTap::new(1_488_375.0);
+        let auto_start_pending = config.auto_start_on_launch;
         let smoothing_alpha = config.spectrum_smoothing_alpha.clamp(0.1, 1.0);
         let effective_alpha = if config.spectrum_smoothing_enabled {
             smoothing_alpha
@@ -489,6 +495,7 @@ impl Nrsc5App {
             sdr_probe_tx,
             sdr_probe_rx,
             sdr_probe_in_flight: false,
+            auto_start_pending,
             sdr_refresh_tx,
             sdr_refresh_rx,
             sdr_refresh_in_flight: false,
@@ -1232,6 +1239,21 @@ impl Nrsc5App {
             } else {
                 self.app_state.sdr_probe_available = false;
                 self.app_state.sdr_present = true;
+            }
+
+            // Auto-start on launch: act once, on the first probe result.
+            if self.auto_start_pending {
+                self.auto_start_pending = false;
+                if self.app_state.is_streaming {
+                    // Already started by the user; nothing to do.
+                } else if self.app_state.sdrplay_service_stopped {
+                    self.app_state.nrsc5_status =
+                        "auto-start skipped: SDRplay API service is not running".to_string();
+                } else if !self.app_state.sdr_present {
+                    self.app_state.nrsc5_status = "auto-start skipped: no SDR detected".to_string();
+                } else {
+                    self.handle_command(UiCommand::Start);
+                }
             }
         }
 
@@ -3262,6 +3284,10 @@ impl Nrsc5App {
                 self.config.collage_secondary_click_fallback = enabled;
                 save_config(&self.config);
             }
+            UiCommand::SetAutoStartOnLaunch(enabled) => {
+                self.config.auto_start_on_launch = enabled;
+                save_config(&self.config);
+            }
             UiCommand::SetGainMode(mode) => {
                 if self.config.gain_mode == mode {
                     self.app_state.gain_mode = mode;
@@ -4439,6 +4465,24 @@ impl Nrsc5App {
         show_hd5_hd8: bool,
         collage_secondary_click_fallback: bool,
     ) {
+        ui.heading("Startup");
+        ui.add_space(4.0);
+
+        let mut auto_start = self.config.auto_start_on_launch;
+        let auto_start_resp = ui.checkbox(&mut auto_start, "Start the tuner when the app opens");
+        ui.label(
+            egui::RichText::new(
+                "Tunes the last-used frequency and HD program as soon as \
+                 an SDR is detected, without pressing Start.",
+            )
+            .small()
+            .color(egui::Color32::from_gray(140)),
+        );
+        if auto_start_resp.changed() {
+            commands.push(UiCommand::SetAutoStartOnLaunch(auto_start));
+        }
+
+        ui.add_space(12.0);
         ui.heading("Program selector");
         ui.add_space(4.0);
 

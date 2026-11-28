@@ -262,6 +262,12 @@ pub struct AppConfig {
     /// surfaces Program Service text in the UI.
     #[serde(default = "default_true")]
     pub analog_fallback_rds_enabled: bool,
+    /// When true, the app issues a single Start on launch, tuning the
+    /// persisted `frequency_mhz` / `selected_program` without the user
+    /// pressing Start. Off by default so existing installs keep the
+    /// manual-start behavior.
+    #[serde(default)]
+    pub auto_start_on_launch: bool,
     /// Legacy flag kept only for config migration from the old boolean
     /// surface. The new `analog_fallback_mode` drives runtime behavior.
     #[serde(default, skip_serializing)]
@@ -521,6 +527,7 @@ impl Default for AppConfig {
             analog_fallback_mode: AnalogFallbackMode::default(),
             analog_fallback_stereo: true,
             analog_fallback_rds_enabled: true,
+            auto_start_on_launch: false,
             analog_fallback_enabled: false,
         }
     }
@@ -798,5 +805,23 @@ mod tests {
         sdr.driver = "sdrplay".to_string();
         sdr.device_args = "serial=02000001".to_string();
         assert_eq!(sdr.to_args_string(), "driver=sdrplay,serial=02000001");
+    }
+
+    #[test]
+    fn auto_start_defaults_off_and_round_trips() {
+        let raw = r#"
+            frequency_mhz = 101.1
+            selected_program = 0
+            dark_mode = true
+        "#;
+        let cfg: AppConfig = toml::from_str(raw).expect("parse config without auto-start key");
+        assert!(!cfg.auto_start_on_launch);
+        assert!(!AppConfig::default().auto_start_on_launch);
+
+        let mut on = AppConfig::default();
+        on.auto_start_on_launch = true;
+        let encoded = toml::to_string(&on).expect("serialize config");
+        let decoded: AppConfig = toml::from_str(&encoded).expect("deserialize config");
+        assert!(decoded.auto_start_on_launch);
     }
 }

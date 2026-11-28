@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Start the tuner on launch.** A new **Startup → Start the tuner when the
+  app opens** checkbox on the SDR Settings **Display** tab issues a single
+  Start when the app launches, tuning the last-used frequency and HD program.
+  It waits for the first SDR presence probe so it never races the probe's
+  Soapy enumeration, and it is skipped (with a status message) when no SDR is
+  detected or the SDRplay API service is not running. Off by default; persisted
+  as `auto_start_on_launch` in the config.
+
 ## [0.6.5] - 2026-07-09
 
 ### Added

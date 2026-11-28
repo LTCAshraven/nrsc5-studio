@@ -152,6 +152,8 @@ pub enum UiCommand {
     /// Toggle Linux fallback behavior for collage tile right-click blocking
     /// when the context-menu popup is suppressed by the host compositor.
     SetCollageSecondaryClickFallback(bool),
+    /// Toggle issuing a single Start automatically when the app launches.
+    SetAutoStartOnLaunch(bool),
     /// Write the current play log to a CSV file. App resolves the path and
     /// surfaces it through `AppState::log_export_status`.
     ExportLogCsv,
